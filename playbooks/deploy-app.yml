@@ -1,0 +1,78 @@
+---
+- name: Deploy FastAPI application
+  hosts: monitoring
+  become: yes
+
+  vars:
+    app_dir: /home/ubuntu/ansible-app
+    app_port: 9000
+
+  tasks:
+    - name: Create app directory
+      file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+
+    - name: Create FastAPI app
+      copy:
+        dest: "{{ app_dir }}/main.py"
+        content: |
+          from fastapi import FastAPI
+          import socket
+          import os
+
+          app = FastAPI()
+
+          @app.get("/")
+          def root():
+              return {
+                  "message": "Deployed by Ansible!",
+                  "hostname": socket.gethostname(),
+                  "version": os.getenv("APP_VERSION", "1.0.0")
+              }
+
+          @app.get("/health")
+          def health():
+              return {"status": "ok"}
+
+    - name: Create requirements.txt
+      copy:
+        dest: "{{ app_dir }}/requirements.txt"
+        content: |
+          fastapi
+          uvicorn
+
+    - name: Create Dockerfile
+      copy:
+        dest: "{{ app_dir }}/Dockerfile"
+        content: |
+          FROM python:3.12-slim
+          WORKDIR /app
+          COPY requirements.txt .
+          RUN pip install -r requirements.txt
+          COPY . .
+          CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "9000"]
+
+    - name: Build Docker image
+      shell: docker build -t ansible-app:latest {{ app_dir }}
+
+    - name: Stop existing container
+      shell: docker stop ansible-app || true
+
+    - name: Remove existing container
+      shell: docker rm ansible-app || true
+
+    - name: Run application container
+      shell: docker run -d --name ansible-app -p 9000:9000 --restart unless-stopped ansible-app:latest
+
+    - name: Wait for app to start
+      wait_for:
+        port: 9000
+        delay: 5
+        timeout: 30
+
+    - name: Print app URL
+      debug:
+        msg: "App deployed at http://3.123.209.133:9000"

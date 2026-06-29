@@ -1,0 +1,29 @@
+---
+- name: Setup monitoring stack
+  hosts: monitoring
+  become: yes
+
+  tasks:
+    - name: Clone monitoring stack
+      git:
+        repo: https://github.com/IvanLuketic2002/monitoring-stack.git
+        dest: /home/ubuntu/monitoring-stack
+        force: yes
+
+    - name: Start monitoring stack
+      shell: docker compose up -d
+      args:
+        chdir: /home/ubuntu/monitoring-stack
+
+    - name: Wait for Grafana
+      wait_for:
+        port: 3000
+        delay: 5
+        timeout: 60
+
+    - name: Print URLs
+      debug:
+        msg:
+          - "Grafana: http://3.123.209.133:3000"
+          - "Prometheus: http://3.123.209.133:9090"
+          - "Alertmanager: http://3.123.209.133:9093"
